@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Penn outreach | Review desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#192d47;font:15px/1.5 system-ui}header{background:#102944;color:white;border-top:4px solid #c55546}nav,main{max-width:1160px;margin:auto;padding:20px 4%}nav,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav b{letter-spacing:2px;font-size:13px}a{color:#116461}nav a{color:#fff}h1{font:38px Georgia;margin:14px 0 4px}h2{font:29px Georgia;margin:10px 0}p{margin:6px 0 16px}small,.sub{color:#54667c}button,select,input{font:inherit;border:1px solid #d3dbe4;border-radius:8px;padding:10px 14px;background:white;color:inherit;max-width:100%}button,select{cursor:pointer}button:hover{background:#edf5f5}button.dark{background:#106760;color:white}#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}#metrics button{text-align:left;font-size:14px}#metrics b{display:block;font:32px Georgia;margin-bottom:5px}.layout{display:grid;grid-template-columns:36% 1fr;gap:16px}.panel{background:white;border:1px solid #dfe5ec;border-radius:14px;min-width:0;padding:20px}#list{max-height:440px;overflow:auto;margin-top:12px}#list button{display:block;width:100%;border:0;border-radius:0;text-align:left;border-bottom:1px solid #edf0f4}#list small{display:block;margin-top:3px}button.selected,#metrics .selected{background:#e4f2ee;box-shadow:inset 3px 0 #106760}#query{width:100%}#draft{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fa;padding:20px;line-height:1.7;border-radius:10px;margin:15px 0}#badge{background:#fceecf;color:#704905;padding:5px 10px;border-radius:6px;font-size:13px}#notice{color:#106760;font-weight:600}label{display:block;margin:15px 0 6px;font-size:13px;font-weight:bold}footer{margin:18px 0;font-size:13px;color:#54667c}#details{overflow-wrap:anywhere}@media(max-width:720px){.layout{grid-template-columns:1fr}#metrics{grid-template-columns:repeat(2,1fr)}#list{max-height:185px}.panel{padding:14px}h1{font-size:32px}}
+</style>
+<header><nav><b>PENN &nbsp; / &nbsp; OUTREACH</b><a id="source" href="history.html">Check LinkedIn history ↗</a></nav></header>
+<main><div class="bar"><div><h1>Interview queue</h1><span id="badge">Demo · fictional people</span></div><div><button id="load">Import tracker CSV</button> <button id="save">Export decisions</button><input hidden type="file" id="upload" accept=".csv"></div></div>
+<div id="metrics"></div>
+<div class="layout"><section class="panel"><input type="search" placeholder="Search people or program" id="query" aria-label="Search people or program"><div id="list"></div></section>
+<section class="panel" id="details"><div class="bar"><small id="stage"></small><a id="link" target="_blank" rel="noreferrer">View source ↗</a></div><h2 id="name"></h2><p class="sub" id="program"></p><b id="action"></b><div id="draft"></div>
+<div class="bar"><button class="dark" id="copy">Copy draft</button><span id="notice" role="status"></span></div>
+<label for="decision">Your decision</label><select id="decision"><option>Check history</option><option>Check inbox</option><option>Waiting</option><option>Approved</option><option>Sent</option><option>Skip</option><option>Do not contact</option></select>
+</section></div>
+<footer>Drafts only. Check the original conversation before sending. Decisions stay in this tab until you export them. Nothing is sent or synced to Google Sheets.<br>To refresh, download the Outreach tab as CSV in Google Sheets, then import it here. Export changes before refreshing.</footer></main>
+<script>
+function parse(s){
+ const rows=[];let row=[],v='',quoted=false
+ for(let i=0;i<s.length;i++){
+  const c=s[i]
+  if(c==='"'){if(quoted&&s[i+1]==='"'){v+='"';i++}else quoted=!quoted}
+  else if(!quoted&&c===','){row.push(v);v=''}
+  else if(!quoted&&(c==='\n'||c==='\r')){row.push(v);rows.push(row);row=[];v='';if(c==='\r'&&s[i+1]==='\n')i++}
+  else v+=c
+ }
+ if(quoted)throw Error('Incomplete CSV. Try the original export.')
+ if(row.length||v)rows.push([...row,v])
+ return rows
+}
+const norm=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
+function encode(rows){return rows.map(r=>r.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')}
+const seed=[['Name','Stage','Program / status','Next action','Source or thread','Last sent (ET)','Initial draft','Follow-up','Your decision'],['Jamie Example','Review','Online MCIT · graduate','Verify prior contact before connecting.','','','Hey Jamie, would you be open to a quick call about your experience with MCIT?','','Check history'],['Avery Example','Emailed','MAS-CS · student','Wait for a reply.','','','','Hey Avery, just checking if you’d be open to a call.','Waiting'],['Taylor Example','Check inbox','MCIT','Read the original thread.','','','','','Check inbox'],['Sam Example','Review','Online MCIT','Ready for manual review.','','','Hey Sam, would you have time to talk about MCIT?','','Approved']]
+const $=id=>document.getElementById(id)
+function clean(rows){
+ if(!rows.length||norm(rows[0][0])!=='name'||norm(rows[0][1]||'')!=='stage'||rows[0].length<8)throw Error('Select a CSV from the Outreach tab with columns A through I.')
+ const out=rows.slice(1).filter(r=>r[0]?.trim()).map(r=>{let a=Array.from({length:9},(_,i)=>r[i]||'');a[8]||='Check history';return a})
+ if(!out.length)throw Error('No contacts found.')
+ return out
+}
+function message(r){return ['Skip','Do not contact','Sent'].includes(r[8])?'':r[7]||r[6]}
+function safeLink(s){try{const url=new URL(s);return url.protocol==='https:'?url.href:''}catch{return ''}}
+if(typeof document!=='undefined'){
+let data=clean(seed),active=data[0],filter=0,dirty=false
+const groups=[['All people',()=>true],['Check history',r=>r[8]==='Check history'],['Check inbox',r=>r[8]==='Check inbox'],['Approved',r=>r[8]==='Approved']]
+function render(){
+ $('metrics').replaceChildren();groups.forEach(([title,match],i)=>{const b=document.createElement('button'),n=document.createElement('b');n.textContent=data.filter(match).length;b.append(n,title);b.className=filter===i?'selected':'';b.onclick=()=>{filter=i;$('query').value='';render()};$('metrics').append(b)})
+ const visible=data.filter(r=>groups[filter][1](r)&&norm(r.slice(0,3).join(' ')).includes(norm($('query').value)))
+ if(!visible.includes(active))active=visible[0]
+ $('list').replaceChildren();$('notice').textContent=''
+ for(const r of visible){const b=document.createElement('button'),s=document.createElement('small');s.textContent=r[8]+' · '+r[1];b.append(r[0],s);b.className=active===r?'selected':'';b.onclick=()=>{active=r;render()};$('list').append(b)}
+ $('details').hidden=!active
+ if(!active){$('list').textContent='No matches. Choose All people to reset.';return}
+ const r=active;for(const [id,i] of Object.entries({name:0,stage:1,program:2,action:3}))$(id).textContent=r[i]
+ $('link').hidden=!safeLink(r[4]);$('link').href=safeLink(r[4]);$('draft').textContent=message(r)||'No active draft.';$('copy').disabled=!message(r);$('decision').value=r[8]
+}
+$('query').oninput=render
+$('decision').onchange=()=>{active[8]=$('decision').value;dirty=true;filter=0;render();$('notice').textContent='Local change · export to keep'}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(message(active));$('notice').textContent='Copied · nothing sent'}catch{window.getSelection().selectAllChildren($('draft'));$('notice').textContent='Press ⌘C or Ctrl+C'}}
+$('load').onclick=()=>{if(!dirty||confirm('Replace unexported changes?'))$('upload').click()}
+$('upload').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;data=clean(parse(await f.text()));filter=0;dirty=false;$('query').value='';$('badge').textContent='Imported · local snapshot';render()}catch(err){alert(err.message)}finally{e.target.value=''}}
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+encode([seed[0],...data])],{type:'text/csv'}));a.download='outreach-review.csv';a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
+render()
+}
+</script></html>

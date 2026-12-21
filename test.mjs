@@ -1,0 +1,25 @@
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+const html=readFileSync('history.html','utf8')
+const {historyRows,encode,parse}=Function(html.split('<script>')[1].split('</script>')[0]+';return {historyRows,encode,parse}')()
+const csv='\uFEFFCONVERSATION ID,FROM,TO,DATE,CONTENT\r\n1,Me,A,2026-01-01,"Hi,\nMCIT ""survey"""\r\n1,A,Me,2026-01-02,No thanks\n2,Me,B,2026-01-04,Off topic\n3,Me,C,2026-01-05,MAS-CS\n4,Me,"A, B",2026-01-02,MCIT\n5,D,Me,2026-01-01,MCIT'
+const result=historyRows(csv,'me, myself')
+assert.equal(result.length,2)
+assert.equal(result[0][0],'C')
+assert.equal(result[1][4],'Do not contact')
+assert.equal(result[1][3],1)
+assert.ok(!encode(result).includes('No thanks'))
+assert.equal(parse(encode([['=1+1']]))[0][0],"'=1+1")
+assert.throws(()=>historyRows(csv,'wrong name'))
+assert.throws(()=>historyRows('wrong file','me'))
+console.log('8 checks passed')
+const page=readFileSync('index.html','utf8')
+const app=Function(page.split('<script>')[1].split('</script>')[0]+';return {clean,seed,parse,encode,message,safeLink}')()
+const people=app.clean(app.parse(app.encode(app.seed)))
+assert.equal(people.length,4)
+assert.equal(app.message(people[1]),people[1][7])
+assert.equal(app.safeLink('javascript:alert(1)'),'')
+assert.throws(()=>app.clean([['From','Content']]))
+people[0][8]='Do not contact'
+assert.equal(app.message(people[0]),'')
+console.log('5 dashboard checks passed')

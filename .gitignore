@@ -1,0 +1,6 @@
+*.csv
+*.zip
+*.xlsx
+.env*
+private/
+.DS_Store

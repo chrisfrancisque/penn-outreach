@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Penn outreach • History check</title>
+<style>
+body{margin:6vh auto;padding:0 5%;max-width:950px;font:16px/1.55 system-ui;color:#152d40;background:#f4f6f7}
+h1{font:normal 42px Georgia;margin:12px 0}header{font:bold 12px system-ui;letter-spacing:2px;color:#087264}section{background:white;border:1px solid #d5dfe4;padding:24px;border-radius:16px;margin:24px 0;overflow:auto}
+button,input{font:inherit;padding:10px;border:1px solid #aebfc8;border-radius:7px;max-width:95%;margin:6px 0}button{cursor:pointer;background:#135957;color:white}button:disabled{opacity:.45}td,th{padding:10px;text-align:left;border-bottom:1px solid #d5dfe4}table{width:100%;font-size:14px}label{display:block;font-weight:600}small{color:#496072}
+</style>
+<header>PENN &nbsp; / &nbsp; INTERVIEW OUTREACH</header>
+<h1>Check your LinkedIn history</h1>
+<p>Find survey conversations before reaching out again. This page reads files locally and saves no message text.</p>
+<section><label>Your LinkedIn display name and any previous names, separated by commas</label>
+<input id="me" size="50" placeholder="First Last, Other Name"><label>LinkedIn messages.csv or the full ZIP archive</label><input type="file" id="file" accept=".csv,.zip">
+<p><button id="run">Check history</button> <button id="save" disabled>Save filtered CSV</button></p>
+<small>Only one-to-one threads with an outgoing program or survey match appear. Review matches before using them. A missing name does not prove you have never contacted someone.</small></section>
+<section><strong id="status" role="status">Waiting for your export</strong><p><input type="search" id="search" placeholder="Filter by name"></p><table><thead><tr><th>Name</th><th>Last activity</th><th>Sent</th><th>Received</th><th>Action</th></tr></thead><tbody id="list"></tbody></table></section>
+<script>
+function parse(s){
+ const rows=[];let row=[],v='',quoted=false
+ for(let i=0;i<s.length;i++){
+  const c=s[i]
+  if(c==='"'){if(quoted&&s[i+1]==='"'){v+='"';i++}else quoted=!quoted}
+  else if(!quoted&&c===','){row.push(v);v=''}
+  else if(!quoted&&(c==='\n'||c==='\r')){row.push(v);rows.push(row);row=[];v='';if(c==='\r'&&s[i+1]==='\n')i++}
+  else v+=c
+ }
+ if(quoted)throw Error('Incomplete CSV. Try the original export.')
+ if(row.length||v)rows.push([...row,v])
+ return rows
+}
+const norm=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
+function historyRows(csv,aliases){
+ const names=aliases.split(',').map(norm).filter(Boolean)
+ if(!names.length)throw Error('Enter your exact LinkedIn display name.')
+ const rows=parse(csv),at=rows.findIndex(r=>r.some(c=>norm(c)==='conversation id'))
+ if(at<0)throw Error('Choose LinkedIn messages.csv.')
+ const h=rows[at].map(norm),idx=['conversation id','from','to','date','content'].map(k=>h.indexOf(k))
+ if(idx.includes(-1))throw Error('Expected conversation ID, from, to, date and content.')
+ const groups=new Map();let sent=0
+ for(const row of rows.slice(at+1)){
+  const [id,from,to,date,body]=idx.map(i=>(row[i]||'').trim())
+  if(!id||!from||!to)continue
+  const mine=names.includes(norm(from)),person=mine?to:from
+  if(mine)sent++
+  if(!groups.has(id))groups.set(id,{people:new Set(),out:0,in:0,date:'',match:false,stop:false})
+  const g=groups.get(id);g.people.add(norm(person));g.name=person
+  if(date>g.date)g.date=date
+  if(mine){g.out++;if(/\b(mcit|mas[ –-]?cs)\b|survey.{0,90}career outcomes|bump this up and ask if you would be open/i.test(body))g.match=true}
+  else{g.in++;if(/not interested|do not contact|stop messaging|no thanks|please remove/i.test(body))g.stop=true}
+ }
+ if(!sent)throw Error('No sent messages found. Check your display name.')
+ return Array.from(groups.values()).filter(g=>g.match&&g.people.size===1&&!/[;,]/.test(g.name)).map(g=>[g.name,g.date.slice(0,10),g.out,g.in,g.stop?'Do not contact':g.in?'Review reply':g.out>1?'Hold • multiple sent':'Previously messaged']).sort((a,b)=>b[1].localeCompare(a[1]))
+}
+function encode(rows){return rows.map(r=>r.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')}
+async function extract(buf){
+ const d=new DataView(buf),u=i=>d.getUint32(i,true),w=i=>d.getUint16(i,true),decode=b=>new TextDecoder().decode(b)
+ if(buf.byteLength<4||u(0)!==0x04034b50)return decode(buf)
+ let i=buf.byteLength-22
+ while(i>=0&&i>=buf.byteLength-65557&&u(i)!==0x06054b50)i--
+ if(i<0||u(i)!==0x06054b50)throw Error('Extract messages.csv manually.')
+ let p=u(i+16)
+ for(let n=w(i+10);n>0;n--){
+  if(u(p)!==0x02014b50)break
+  const name=decode(buf.slice(p+46,p+46+w(p+28)))
+  if(/(^|\/)messages\.csv$/i.test(name)){
+   const off=u(p+42),start=off+30+w(off+26)+w(off+28),data=buf.slice(start,start+u(p+20))
+   if(u(p+24)>80000000||w(p+8)&1)break
+   if(w(p+10)===0)return decode(data)
+   if(w(p+10)===8)return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+  }
+  p+=46+w(p+28)+w(p+30)+w(p+32)
+ }
+ throw Error('Please unzip the archive and select messages.csv directly.')
+}
+if(typeof document!=='undefined'){
+ const el=id=>document.getElementById(id);let data=[]
+ function show(){el('list').replaceChildren();for(const row of data.filter(r=>norm(r[0]).includes(norm(el('search').value)))){
+ const tr=el('list').insertRow();for(const v of row)tr.insertCell().textContent=v}}
+ function clear(){data=[];show();el('save').disabled=true;el('status').textContent='Waiting for your export'}
+ el('me').oninput=el('file').onchange=clear
+ el('search').oninput=show
+ el('run').onclick=async()=>{clear();try{
+ const file=el('file').files[0];if(!file||file.size>250000000)throw Error('Select messages.csv or a ZIP under 250 MB.')
+ data=historyRows(await extract(await file.arrayBuffer()),el('me').value)
+ el('status').textContent=data.length+' possible survey threads • review before import'
+ el('save').disabled=!data.length;show()
+ }catch(e){el('status').textContent=e.message}}
+ el('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+encode([['Name','Last activity','Sent','Received','Action'],...data])],{type:'text/csv'}));a.download='survey-history.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+}
+</script></html>
