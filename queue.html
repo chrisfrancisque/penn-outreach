@@ -1,0 +1,48 @@
+<!doctype html><html><head><base target="_blank"><style>
+body{font:15px system-ui;background:#f4f6f9;color:#122e48}header,main,nav{display:flex;gap:12px;margin:12px}header{background:#122e48;color:white;padding:15px;justify-content:space-between;align-items:center}section,article{padding:16px;border-radius:10px;background:white}section{width:33%}article{flex:1;overflow-wrap:anywhere}button,select,input{font:inherit;padding:9px;border:1px solid #ccdce2;border-radius:6px;background:white;color:#123}button{cursor:pointer}nav button{flex:1}button:hover,.selected,#status{background:#daf2ec;color:#085b52}#people{max-height:360px;overflow:auto}#people button,input{width:100%;text-align:left;box-sizing:border-box}#people button{border:0;margin-top:4px}#draft,#status{padding:12px;white-space:pre-wrap}#draft{background:#f4f6f9}h2{font:26px Georgia}a{color:#126560}
+</style></head><body><header><b>PENN / INTERVIEW QUEUE</b><button id="refresh">Refresh</button></header>
+<nav id="stats"></nav><div id="status">Loading…</div><main><section><input id="q" placeholder="Find a person or program"><div id="people"></div></section>
+<article id="card" hidden><a id="source" rel="noreferrer">View source ↗</a><h2 id="name"></h2><p id="details"></p><p id="next"></p><p id="draft"></p><button id="copy">Copy draft</button>
+<label>Decision <select id="decision"><option>Check history</option><option>Check inbox</option><option>Waiting</option><option>Approved</option><option>Sent</option><option>Skip</option><option>Do not contact</option></select></label>
+<p id="ready"></p><small>Verify the email and source in J–K. Clear history in L only after checking LinkedIn and prior contact. Sending stays manual.</small></article></main>
+<script>
+const el=id=>document.getElementById(id)
+let rows=[],active,group=0,busy=false
+function add(id,label,selected,fn){
+ const b=document.createElement('button');b.textContent=label;b.onclick=fn
+ if(selected)b.className='selected'
+ el(id).append(b)
+}
+function draw(){
+ const groups=['All people','Check history','Check inbox','Approved']
+ el('stats').replaceChildren()
+ groups.forEach((v,i)=>add('stats',(i?rows.filter(r=>r[8]===v):rows).length+' · '+v,i===group,()=>{group=i;el('q').value='';draw()}))
+ const visible=rows.filter(r=>(!group||r[8]===groups[group])&&r.slice(0,3).join(' ').toLowerCase().includes(el('q').value.toLowerCase()))
+ if(!visible.includes(active))active=visible[0]
+ el('people').replaceChildren()
+ for(const r of visible)add('people',r[0]+' · '+r[8],r===active,()=>{active=r;draw()})
+ el('card').hidden=!active
+ if(!active)return
+ const r=active
+ el('source').hidden=!r[4].startsWith('https://');el('source').href=el('source').hidden?'#':r[4]
+ el('name').textContent=r[0];el('details').textContent=r[2]+' · '+r[1];el('next').textContent=r[3]
+ el('ready').textContent='Gmail · '+(r[13]||'Check tracker')
+ const msg=['Skip','Do not contact','Sent'].includes(r[8])?'':r[7]||r[6]
+ el('draft').textContent=msg||'No active draft';el('copy').disabled=!msg
+ el('decision').value=r[8];el('decision').disabled=busy||r[8]==='Do not contact'
+}
+function sync(decision){
+ if(busy)return
+ const prev=active
+ busy=true;el('refresh').disabled=true;el('status').textContent=decision?'Saving…':'Loading…';draw()
+ function done(message){busy=false;el('refresh').disabled=false;el('status').textContent=message;draw()}
+ const runner=google.script.run.withFailureHandler(e=>done(e.message)).withSuccessHandler(a=>{
+ rows=a;active=prev&&rows.find(r=>r[0]===prev[0]&&r[4]===prev[4]);group=0;done(decision?'Decision saved · nothing sent':'Loaded from Outreach')
+ })
+ if(decision)runner.saveReview(prev,decision);else runner.getQueue()
+}
+el('decision').onchange=e=>{if(e.target.value==='Do not contact'&&!confirm('Stop outreach to this person?'))return draw();sync(e.target.value)}
+el('q').oninput=draw;el('refresh').onclick=()=>sync()
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('draft').textContent);el('status').textContent='Copied'}catch{window.getSelection().selectAllChildren(el('draft'));el('status').textContent='Press ⌘C or Ctrl+C'}}
+sync()
+</script></body></html>

@@ -1,0 +1,1 @@
+=IF(A2="","",IFS(M2<>"","Draft recorded",I2<>"Approved","Not queued",OR(B2<>"Review",F2<>"",H2<>""),"Check prior activity",G2="","Missing message",OR(J2="",K2=""),"Verify email",COUNTIF(J$2:J,J2)>1,"Duplicate address",L2<>"Cleared","Check history",TRUE,"Pending Gmail checks"))

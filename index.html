@@ -10,7 +10,7 @@
 <div class="layout"><section class="panel"><input type="search" placeholder="Search people or program" id="query" aria-label="Search people or program"><div id="list"></div></section>
 <section class="panel" id="details"><div class="bar"><small id="stage"></small><a id="link" target="_blank" rel="noreferrer">View source ↗</a></div><h2 id="name"></h2><p class="sub" id="program"></p><b id="action"></b><div id="draft"></div>
 <div class="bar"><button class="dark" id="copy">Copy draft</button><span id="notice" role="status"></span></div>
-<label for="decision">Your decision</label><select id="decision"><option>Check history</option><option>Check inbox</option><option>Waiting</option><option>Approved</option><option>Sent</option><option>Skip</option><option>Do not contact</option></select>
+<p class="sub" id="gmail"></p><label for="decision">Your decision</label><select id="decision"><option>Check history</option><option>Check inbox</option><option>Waiting</option><option>Approved</option><option>Sent</option><option>Skip</option><option>Do not contact</option></select>
 </section></div>
 <footer>Drafts only. Check the original conversation before sending. Decisions stay in this tab until you export them. Nothing is sent or synced to Google Sheets.<br>To refresh, download the Outreach tab as CSV in Google Sheets, then import it here. Export changes before refreshing.</footer></main>
 <script>
@@ -29,13 +29,23 @@ function parse(s){
 }
 const norm=s=>s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
 function encode(rows){return rows.map(r=>r.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')}
-const seed=[['Name','Stage','Program / status','Next action','Source or thread','Last sent (ET)','Initial draft','Follow-up','Your decision'],['Jamie Example','Review','Online MCIT · graduate','Verify prior contact before connecting.','','','Hey Jamie, would you be open to a quick call about your experience with MCIT?','','Check history'],['Avery Example','Emailed','MAS-CS · student','Wait for a reply.','','','','Hey Avery, just checking if you’d be open to a call.','Waiting'],['Taylor Example','Check inbox','MCIT','Read the original thread.','','','','','Check inbox'],['Sam Example','Review','Online MCIT','Ready for manual review.','','','Hey Sam, would you have time to talk about MCIT?','','Approved']]
+const seed=[['Name','Stage','Program / status','Next action','Source or thread','Last sent (ET)','Initial draft','Follow-up','Your decision','Verified email','Evidence','Contact history','Draft ID','Readiness snapshot'],['Jamie Example','Review','Online MCIT · graduate','Verify prior contact before connecting.','','','Hey Jamie, would you be open to a quick call about your experience with MCIT?','','Check history'],['Avery Example','Emailed','MAS-CS · student','Wait for a reply.','','','','Hey Avery, just checking if you’d be open to a call.','Waiting'],['Taylor Example','Check inbox','MCIT','Read the original thread.','','','','','Check inbox'],['Sam Example','Review','Online MCIT','Ready for manual review.','','','Hey Sam, would you have time to talk about MCIT?','','Approved']]
 const $=id=>document.getElementById(id)
 function clean(rows){
  if(!rows.length||norm(rows[0][0])!=='name'||norm(rows[0][1]||'')!=='stage'||rows[0].length<8)throw Error('Select a CSV from the Outreach tab with columns A through I.')
- const out=rows.slice(1).filter(r=>r[0]?.trim()).map(r=>{let a=Array.from({length:9},(_,i)=>r[i]||'');a[8]||='Check history';return a})
+ const out=rows.slice(1).filter(r=>r[0]?.trim()).map(r=>{let a=Array.from({length:14},(_,i)=>r[i]||'');a[8]||='Check history';return a})
  if(!out.length)throw Error('No contacts found.')
  return out
+}
+function readiness(r,contacts){
+ if(r[12])return 'Draft recorded'
+ if(r[8]!=='Approved')return 'Not queued'
+ if(r[1]!=='Review'||r[5]||r[7])return 'Check prior activity'
+ if(!r[6])return 'Missing message'
+ if(!r[9]||!r[10])return 'Verify email'
+ if(contacts.filter(x=>norm(x[9])===norm(r[9])).length!==1)return 'Duplicate address'
+ if(r[11]!=='Cleared')return 'Check history'
+ return 'Pending Gmail checks'
 }
 function message(r){return ['Skip','Do not contact','Sent'].includes(r[8])?'':r[7]||r[6]}
 function safeLink(s){try{const url=new URL(s);return url.protocol==='https:'?url.href:''}catch{return ''}}
@@ -51,14 +61,14 @@ function render(){
  $('details').hidden=!active
  if(!active){$('list').textContent='No matches. Choose All people to reset.';return}
  const r=active;for(const [id,i] of Object.entries({name:0,stage:1,program:2,action:3}))$(id).textContent=r[i]
- $('link').hidden=!safeLink(r[4]);$('link').href=safeLink(r[4]);$('draft').textContent=message(r)||'No active draft.';$('copy').disabled=!message(r);$('decision').value=r[8]
+ $('gmail').textContent='Gmail readiness · '+readiness(r,data)+' (preview only)';$('link').hidden=!safeLink(r[4]);$('link').href=safeLink(r[4]);$('draft').textContent=message(r)||'No active draft.';$('copy').disabled=!message(r);$('decision').value=r[8]
 }
 $('query').oninput=render
 $('decision').onchange=()=>{active[8]=$('decision').value;dirty=true;filter=0;render();$('notice').textContent='Local change · export to keep'}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(message(active));$('notice').textContent='Copied · nothing sent'}catch{window.getSelection().selectAllChildren($('draft'));$('notice').textContent='Press ⌘C or Ctrl+C'}}
 $('load').onclick=()=>{if(!dirty||confirm('Replace unexported changes?'))$('upload').click()}
 $('upload').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;data=clean(parse(await f.text()));filter=0;dirty=false;$('query').value='';$('badge').textContent='Imported · local snapshot';render()}catch(err){alert(err.message)}finally{e.target.value=''}}
-$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+encode([seed[0],...data])],{type:'text/csv'}));a.download='outreach-review.csv';a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+encode([seed[0],...data.map(r=>[...r.slice(0,13),readiness(r,data)])])],{type:'text/csv'}));a.download='outreach-review.csv';a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
 render()
 }
